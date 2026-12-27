@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>for you</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#050002}
+body{background:radial-gradient(ellipse 75% 45% at 50% 38%,#38041d,#050002 100%)}
+canvas{position:fixed;left:0;top:0;width:100%;height:100%}
+#g{filter:blur(7px) brightness(1.25);mix-blend-mode:screen;opacity:.85}
+</style>
+</head>
+<body>
+<canvas id="a"></canvas><canvas id="g"></canvas><canvas id="o"></canvas>
+<script>
+// ====== غيّر الكلام من هنا ======
+const TOP_TEXT="Mervat", END_TEXT="Yours, forever.", TAG_TEXT="For M";
+// ================================
+const $=i=>document.getElementById(i), A=$('a'), G=$('g'), O=$('o');
+const gl=A.getContext('webgl',{antialias:false}), gx=G.getContext('2d'), o=O.getContext('2d');
+const TAU=Math.PI*2, rnd=(a,b)=>a+Math.random()*(b-a);
+const clamp=v=>Math.min(1,Math.max(0,v)), ease=v=>{v=clamp(v);return v*v*(3-2*v)};
+const mix=(a,b,t)=>a+(b-a)*t, mix3=(a,b,t)=>a.map((v,i)=>mix(v,b[i],clamp(t)));
+const W=p=>[p[0]-358,p[1]-430,p[2]]; // من إحداثيات الفيديو للعالم
+
+// pos, from, color, [letter,size,start,born], kind(1=rose)
+const dots=[], tris=[];
+function put(arr,pos,from,col,size,start,born,kind){
+  arr.push(...pos,...from,col[0]/255,col[1]/255,col[2]/255,Math.random()*16|0,size,start,born,kind);
+}
+
+// ===== الورود =====
+const RINGS=[[5,1,-.04,-.26,.10],[5,.84,.10,-.22,.08],[5,.66,.24,-.14,.05],[5,.48,.46,-.08,.03],
+             [4,.38,.53,.06,0],[4,.28,.57,.17,0],[3,.18,.58,.27,0],[3,.09,.57,.34,0]];
+function rose(cx,cy,cz,R,at){
+  const main=at<1, ct=Math.cos(.55), st=Math.sin(.55);
+  const born=main?0:at-1.2;
+  const place=(x,y,z)=>W([cx+x, cy-y*ct+z*st, cz+y*st+z*ct]);
+  RINGS.forEach(([n,f,top,base,curl],k)=>{
+    const off=k*.9+rnd(-.2,.2), span=TAU/n*(k<3?1.12:1.35);
+    for(let p=0;p<n;p++){
+      const mid=off+p*TAU/n, lift=rnd(-.03,.03);
+      const at3=(u,v)=>{
+        const th=mid+u*span/2;
+        const notch=1-.14*u**4*v**3-.07*Math.max(0,1-Math.abs(u)*5)*v**5;
+        const r=R*f*(.42+.58*Math.sin(v*1.5708))*notch;
+        const h=R*(base+(top-base)*v**1.4-curl*v**7+.035*u*u*v+lift);
+        // شكل البرعم المقفول
+        const ph=v*2.6, br=R*(.34-k*.018), ta=th+k*.7;
+        return [place(Math.cos(th)*r,h,Math.sin(th)*r),
+                place(Math.cos(ta)*Math.sin(ph)*br, R*.22-Math.cos(ph)*br*1.2, Math.sin(ta)*Math.sin(ph)*br)];
+      };
+      // خلفية البتلة الغامقة
+      for(let i=0;i<8;i++)for(let j=0;j<5;j++){
+        const q=(a,b)=>{const [P,F]=at3(a/4-1,.12+b*.172);
+          put(tris,[P[0],P[1],P[2]-4],[F[0],F[1],F[2]-4],[34+b*17,1,14+b*7],0,at,born,1)};
+        q(i,j);q(i+1,j);q(i,j+1);q(i+1,j);q(i+1,j+1);q(i,j+1);
+      }
+      const cols=Math.max(5,Math.round(R*f*span/5)), dv=Math.max(.045,5.4/(R*f*1.1));
+      for(let i=0;i<=cols;i++)for(let v=1;v>.22;v-=dv){
+        const [P,F]=at3(i/cols*2-1,v), rim=v>.93;
+        let c=mix3([112,2,48],[255,30,112],(v-.25)/.45);
+        c=mix3(c,k<3?[255,120,175]:[255,62,140],(v-.62)/.35);
+        if(rim) c=k<4?[255,198,222]:[255,110,172];
+        const s=rnd(.86,1.1); 
+        put(dots,P,F,c.map(x=>x*s),rim?8:7,at,born,1);
+      }
+    }
+  });
+}
+// [x, y, z, الحجم, وقت التفتح]
+rose(355,300,45,126,0);
+[[395,212,-55,72,6.6],[288,236,-20,77,4],[492,252,-20,77,5],[228,352,10,76,7.3],
+ [536,368,10,76,7.9],[374,420,85,98,8.6]].forEach(r=>rose(...r));
+
+// ===== الحاجات اللي بتتجمع من تحت =====
+function gather(p,col,size,delay){
+  const P=W(p);
+  put(dots,P,[P[0]*rnd(1.1,2.1),P[1]+rnd(150,480),P[2]+rnd(-150,150)],col,size,delay+rnd(0,.5),delay,0);
+}
+// ورق التغليف (مخروط)
+for(let i=0;i<120;i++){
+  const th=i/120*TAU, sn=Math.sin(th), cs=Math.cos(th), top=452-Math.abs(cs)*55-Math.max(0,-sn)*40;
+  const dim=.62+.38*(sn+1)/2;
+  for(let t=0;t<=1;t+=.024){
+    const r=15+165*Math.pow(t,1.55);
+    gather([355+cs*r+rnd(-1,1), mix(590,top,t)+sn*r*.2, sn*r*.55],
+      mix3([205,185,180],[244,226,220],Math.random()).map(x=>x*dim*(t>.9?1.1:.88)),rnd(4.6,6.2),.9+t*.6);
+  }
+  for(let t=0;t<=1;t+=.04){
+    const r=17+t*48;
+    gather([355+cs*r-t*6, 594+t*(162+sn*10), sn*r*.6],[170,150,148].map(x=>x*dim*rnd(.5,1)),5,.8);
+  }
+}
+// السيقان
+for(let i=0;i<17;i++){
+  const ex=230+i*16+rnd(-8,8), ey=rnd(300,400);
+  for(let t=0;t<=1;t+=.016) for(let d=-2;d<=2;d+=4)
+    gather([mix(355,ex,t**1.3)+d, mix(588,ey,t), rnd(-25,5)], mix3([45,90,67],[76,140,104],Math.random()),6,1+t*.4);
+}
+// الورق الأخضر ونقط الهالة
+for(let i=0;i<64;i++){
+  const a=i/64*TAU, d=i%2?rnd(.9,1):rnd(.66,.84), x=362+Math.cos(a)*195*d, y=345+Math.sin(a)*170*d;
+  if(y>500) continue;
+  for(let j=0;j<34;j++){const q=rnd(0,TAU), r=Math.sqrt(Math.random())*14;
+    gather([x+Math.cos(q)*r, y+Math.sin(q)*r, -45+(14-r)], mix3([30,66,50],[76,140,104],1-(r/14)+rnd(-.3,.1)),5.5,1.5+rnd(0,.5));}
+}
+for(let i=0;i<1100;i++){
+  const a=rnd(0,TAU), d=Math.sqrt(rnd(.3,1));
+  gather([360+Math.cos(a)*190*d, 325+Math.sin(a)*165*d, -75], mix3([150,90,110],[255,215,230],Math.random()),rnd(2.5,4.5),1.6+rnd(0,.6));
+}
+// الفيونكة
+function ribbon(P,w,n){
+  for(let i=0;i<=n;i++){
+    const t=i/n, m=1-t;
+    const at=k=>m*m*m*P[0][k]+3*m*m*t*P[1][k]+3*m*t*t*P[2][k]+t*t*t*P[3][k];
+    const dv=k=>m*m*(P[1][k]-P[0][k])+2*m*t*(P[2][k]-P[1][k])+t*t*(P[3][k]-P[2][k]);
+    const dx=dv(0),dy=dv(1),l=Math.hypot(dx,dy)||1;
+    for(let q=-w/2;q<=w/2;q+=4){
+      const e=Math.abs(q)>w/2-4;
+      gather([at(0)-dy/l*q, at(1)+dx/l*q, 105], e?[255,243,232]:mix3([188,166,156],[255,244,246],Math.random()*.8),6,1.7+t*.3);
+    }
+  }
+}
+ribbon([[355,590],[300,535],[238,532],[254,575]],20,60); ribbon([[254,575],[266,622],[322,605],[355,590]],20,60);
+ribbon([[355,590],[408,540],[478,552],[466,592]],20,60); ribbon([[466,592],[452,635],[392,612],[355,590]],20,60);
+ribbon([[350,595],[315,640],[295,690],[280,768]],21,75); ribbon([[362,595],[378,650],[398,705],[406,780]],21,75);
+for(let i=0;i<150;i++) gather([355+rnd(-14,14),590+rnd(-10,10),112],[255,243,232],6,2);
+
+// ===== WebGL =====
+const vs=`
+attribute vec3 p,f,c; attribute vec4 i; attribute float kd;
+uniform float T,K,Z,Y; uniform vec2 F,D,res; varying vec3 col; varying float gi;
+void main(){
+  float e=clamp((T-i.z)/1.3,0.,1.); e=e*e*(3.-2.*e);
+  if(i.z<1.&&kd>.5) e=1.;
+  vec3 q=mix(f,p,e);
+  float x=q.x+3.; q.x=x*cos(Y)+q.z*sin(Y)-3.; q.z=q.z*cos(Y)-x*sin(Y);
+  float s=900./(900.-q.z);
+  vec2 r=vec2(358.,430.)+q.xy*s;
+  r=(r-F)*Z+D;
+  vec2 d=(r-vec2(358.,440.))*K+res*.5;
+  gl_Position=vec4(d.x/res.x*2.-1., 1.-d.y/res.y*2., -q.z/700., 1.);
+  float grow=clamp((T-i.w)/.6,0.,1.);
+  if(T<i.w) gl_Position=vec4(3.,3.,0.,1.);
+  gl_PointSize=i.y*K*Z*s*mix(.5,1.,grow)*1.12;
+  float fl=max(0.,sin(3.14159*clamp((T-10.)/1.6,0.,1.)));
+  col=c*(.9+.1*sin(T*3.+p.x*.09+p.y*.07))+vec3(.3,.12,.2)*fl*kd;
+  gi=i.x;
+}`;
+const fs=`
+precision mediump float; uniform sampler2D tex; uniform float pts; varying vec3 col; varying float gi;
+void main(){
+  if(pts>.5){
+    float a=texture2D(tex,vec2((floor(gi+.5)+gl_PointCoord.x)/16.,gl_PointCoord.y)).a;
+    if(a<.3) discard;
+  }
+  gl_FragColor=vec4(col,1.);
+}`;
+const pr=gl.createProgram();
+for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
+  const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) document.body.innerHTML='<pre style="color:#fff">'+gl.getShaderInfoLog(s);
+  gl.attachShader(pr,s);
+}
+gl.linkProgram(pr); gl.useProgram(pr);
+// الحروف
+const at=document.createElement('canvas'); at.width=512; at.height=32;
+const a2=at.getContext('2d'); a2.font='bold 31px monospace'; a2.textAlign='center'; a2.textBaseline='middle'; a2.fillStyle='#fff';
+[...'rosepeonyblushbm'].forEach((ch,i)=>a2.fillText(ch,i*32+16,16));
+gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,at);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+for(const w of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,w,gl.CLAMP_TO_EDGE);
+const buf=arr=>{const b=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW); return [b,arr.length/14]};
+const TB=buf(tris), DB=buf(dots);
+const attrs=[['p',3,0],['f',3,3],['c',3,6],['i',4,9],['kd',1,13]].map(([n,s,off])=>{
+  const l=gl.getAttribLocation(pr,n); gl.enableVertexAttribArray(l); return [l,s,off]});
+function draw([b,n],mode){
+  gl.bindBuffer(gl.ARRAY_BUFFER,b);
+  for(const [l,s,off] of attrs) gl.vertexAttribPointer(l,s,gl.FLOAT,false,56,off*4);
+  gl.drawArrays(mode,0,n);
+}
+const U=n=>gl.getUniformLocation(pr,n);
+const uT=U('T'),uK=U('K'),uZ=U('Z'),uY=U('Y'),uF=U('F'),uD=U('D'),uR=U('res'),uP=U('pts');
+gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+
+// ===== ورق الورد الطاير =====
+const fall=Array.from({length:36},(_,i)=>({x:rnd(40,680),y:rnd(0,880),s:i<5?rnd(17,28):rnd(3,10),v:rnd(18,50),p:rnd(0,TAU)}));
+let start=performance.now(), prev=start;
+O.addEventListener('pointerdown',()=>start=performance.now());
+
+function frame(now){
+  const T=(now-start)/1000, dt=Math.min(.05,(now-prev)/1000); prev=now;
+  const dpr=Math.min(devicePixelRatio||1,2), w=Math.round(innerWidth*dpr), h=Math.round(innerHeight*dpr);
+  if(A.width!==w||A.height!==h){A.width=O.width=w;A.height=O.height=h;G.width=w/5|0;G.height=h/5|0;}
+  const K=Math.min(w/500,h/880);
+  // الكاميرا: قريبة على الوردة وبعدين تبعد
+  const e=ease((T-.9)/2.4), Z=mix(2.5,1,e)+.02*Math.sin(T*.5);
+  const F=[mix(355,358,e),mix(296,440,e)], D=[358,mix(400,440,e)];
+  gl.viewport(0,0,w,h); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.uniform1f(uT,T); gl.uniform1f(uK,K); gl.uniform1f(uZ,Z); gl.uniform1f(uY,Math.sin(T*.55)*.16);
+  gl.uniform2f(uF,F[0],F[1]); gl.uniform2f(uD,D[0],D[1]); gl.uniform2f(uR,w,h);
+  gl.uniform1f(uP,0); draw(TB,gl.TRIANGLES);
+  gl.uniform1f(uP,1); draw(DB,gl.POINTS);
+  gx.clearRect(0,0,G.width,G.height); gx.drawImage(A,0,0,G.width,G.height);
+
+  o.setTransform(1,0,0,1,0,0); o.clearRect(0,0,w,h);
+  o.setTransform(K,0,0,K,w/2-358*K,h/2-440*K);
+  for(const p of fall){
+    p.y+=p.v*dt; p.x+=Math.sin(T+p.p)*.45;
+    if(p.y>900){p.y=-30;p.x=rnd(40,680);}
+    o.save(); o.translate(p.x,p.y); o.rotate(T*.7+p.p); o.scale(1,.4+.4*Math.abs(Math.sin(T*1.4+p.p)));
+    o.fillStyle=`rgba(160,20,75,${p.s>15?.55:.75})`; o.shadowColor='#ff2d85'; o.shadowBlur=p.s>15?18:6;
+    o.beginPath(); o.moveTo(-p.s,0);
+    o.bezierCurveTo(-p.s*.4,-p.s*1.2,p.s*1.2,-p.s,p.s,0); o.bezierCurveTo(p.s*1.2,p.s,-p.s*.4,p.s*1.2,-p.s,0); o.fill();
+    o.shadowBlur=0; o.fillStyle='#ff8fbc'; o.font='bold 6px monospace';
+    if(p.s>8) for(let i=-p.s*.6;i<p.s*.7;i+=5) for(let j=-p.s*.45;j<p.s*.5;j+=6) o.fillText('rosebl'[(i*i+j*j|0)%6],i,j);
+    o.restore();
+  }
+  o.textAlign='center'; o.textBaseline='middle'; o.font='19px monospace';
+  o.fillStyle=`rgba(245,225,232,${ease(T-2.3)*(1-ease(T-5.2))})`; o.fillText(TOP_TEXT,358,75,460);
+  if(T>10.6){
+    const n=Math.floor((T-10.6)*9), done=n>END_TEXT.length;
+    o.fillStyle='#f7e6ec'; o.fillText(END_TEXT.slice(0,n)+(done?'':'|'),done?350:358,825,440);
+    if(done){o.fillStyle='#ff2a7e'; o.fillText('♥',358+o.measureText(END_TEXT).width/2+5,825);}
+  }
+  // التاج
+  o.save(); o.translate(D[0],D[1]); o.scale(Z,Z); o.translate(-F[0],-F[1]);
+  o.globalAlpha=ease((T-2.1)/.8); o.strokeStyle='#eadde1'; o.lineWidth=1.5;
+  o.beginPath(); o.moveTo(360,596); o.quadraticCurveTo(384,652,422,667); o.stroke();
+  o.translate(464,688); o.rotate(.42+Math.sin(T*1.4)*.05);
+  o.fillStyle='#14070c'; o.fillRect(-53,-22,106,44); o.strokeRect(-53,-22,106,44); o.strokeRect(-49,-18,98,36);
+  o.beginPath(); o.arc(-39,0,3.5,0,TAU); o.stroke();
+  o.fillStyle='#f4e8ec'; o.font='16px monospace'; o.fillText(TAG_TEXT,7,0,76);
+  o.restore();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
